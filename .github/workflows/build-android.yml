@@ -40,7 +40,6 @@ jobs:
           test -f source/settings.gradle.kts
           test -f source/app/build.gradle.kts
           echo "VENEX Gradle root verified: source/"
-          find source -maxdepth 2 -type f \( -name 'build.gradle*' -o -name 'settings.gradle*' \) -print | sort
 
       - name: Fetch pinned native dependencies
         run: |
@@ -48,6 +47,48 @@ jobs:
           cd "$GITHUB_WORKSPACE/source"
           bash scripts/fetch-llama-cpp.sh
           bash scripts/fetch-whisper-cpp.sh
+
+      - name: Apply verified Kotlin compile fixes
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          root = Path("source/app/src/main/kotlin")
+          chat_files = list(root.rglob("ChatScreen.kt"))
+          activity_files = list(root.rglob("MainActivity.kt"))
+          if len(chat_files) != 1 or len(activity_files) != 1:
+              raise SystemExit(f"Expected one ChatScreen.kt and MainActivity.kt; got {len(chat_files)} and {len(activity_files)}")
+
+          chat = chat_files[0]
+          text = chat.read_text()
+          text = text.replace(
+              "import androidx.compose.foundation.shape.RectangleShape",
+              "import androidx.compose.ui.graphics.RectangleShape"
+          )
+          chat.write_text(text)
+          if "import androidx.compose.ui.graphics.RectangleShape" not in text:
+              raise SystemExit("RectangleShape import fix was not applied")
+
+          activity = activity_files[0]
+          text = activity.read_text()
+          updated, count = re.subn(
+              r"(override\\s+fun\\s+onNewIntent\\s*\\(\\s*\\w+\\s*:\\s*)Intent\\?(\\s*\\))",
+              r"\\1Intent\\2",
+              text,
+              count=1
+          )
+          if count != 1:
+              print("MainActivity onNewIntent declaration:")
+              for n, line in enumerate(text.splitlines(), 1):
+                  if "onNewIntent" in line:
+                      print(f"{n}: {line}")
+              raise SystemExit("Could not safely match nullable onNewIntent(Intent?) declaration")
+          activity.write_text(updated)
+          print(f"Patched {chat}")
+          print(f"Patched {activity}")
+          PY
 
       - name: Build original VENEX Android app
         run: |
