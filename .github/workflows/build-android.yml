@@ -53,7 +53,6 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           root = Path("source/app/src/main/kotlin")
           chat_files = list(root.rglob("ChatScreen.kt"))
@@ -62,30 +61,22 @@ jobs:
               raise SystemExit(f"Expected one ChatScreen.kt and MainActivity.kt; got {len(chat_files)} and {len(activity_files)}")
 
           chat = chat_files[0]
-          text = chat.read_text()
-          text = text.replace(
+          chat_text = chat.read_text()
+          chat_text = chat_text.replace(
               "import androidx.compose.foundation.shape.RectangleShape",
               "import androidx.compose.ui.graphics.RectangleShape"
           )
-          chat.write_text(text)
-          if "import androidx.compose.ui.graphics.RectangleShape" not in text:
+          chat.write_text(chat_text)
+          if "import androidx.compose.ui.graphics.RectangleShape" not in chat_text:
               raise SystemExit("RectangleShape import fix was not applied")
 
           activity = activity_files[0]
-          text = activity.read_text()
-          updated, count = re.subn(
-              r"(override\\s+fun\\s+onNewIntent\\s*\\(\\s*\\w+\\s*:\\s*)Intent\\?(\\s*\\))",
-              r"\\1Intent\\2",
-              text,
-              count=1
-          )
-          if count != 1:
-              print("MainActivity onNewIntent declaration:")
-              for n, line in enumerate(text.splitlines(), 1):
-                  if "onNewIntent" in line:
-                      print(f"{n}: {line}")
-              raise SystemExit("Could not safely match nullable onNewIntent(Intent?) declaration")
-          activity.write_text(updated)
+          lines = activity.read_text().splitlines(keepends=True)
+          matches = [i for i, line in enumerate(lines) if "override fun onNewIntent" in line]
+          if len(matches) != 1 or "Intent?" not in lines[matches[0]]:
+              raise SystemExit("Could not safely locate nullable onNewIntent(Intent?) declaration")
+          lines[matches[0]] = lines[matches[0]].replace("Intent?", "Intent", 1)
+          activity.write_text("".join(lines))
           print(f"Patched {chat}")
           print(f"Patched {activity}")
           PY
