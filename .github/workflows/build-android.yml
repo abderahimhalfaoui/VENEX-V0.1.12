@@ -31,19 +31,16 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
       - name: Extract the existing VENEX project
         run: |
           set -euo pipefail
           test -f VENEX_V0.1.12.zip
           mkdir -p source
           unzip -q VENEX_V0.1.12.zip -d source
-          echo "Extracted project files:"
-          find source -maxdepth 4 -type f | sort | head -250
+          test -f source/settings.gradle.kts
+          test -f source/app/build.gradle.kts
+          echo "VENEX Gradle root verified: source/"
+          find source -maxdepth 2 -type f \( -name 'build.gradle*' -o -name 'settings.gradle*' \) -print | sort
 
       - name: Fetch pinned native dependencies
         run: |
@@ -52,42 +49,18 @@ jobs:
           bash scripts/fetch-llama-cpp.sh
           bash scripts/fetch-whisper-cpp.sh
 
-      - name: Inspect Kotlin compiler error locations
+      - name: Build original VENEX Android app
         run: |
           set -euo pipefail
-          echo "===== ChatScreen.kt imports and failing regions ====="
-          nl -ba source/app/src/main/kotlin/com/venex/app/ui/ChatScreen.kt | sed -n '1,115p;225,260p'
-          echo "===== MainActivity.kt ====="
-          nl -ba source/app/src/main/kotlin/com/venex/app/ui/MainActivity.kt | sed -n '1,100p'
-
-      - name: Locate Gradle project and build APK
-        run: |
-          set -euo pipefail
-          SETTINGS_FILE="$(find "$GITHUB_WORKSPACE/source" -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
-          if [ -n "$SETTINGS_FILE" ]; then
-            ROOT="$(dirname "$SETTINGS_FILE")"
-          else
-            BUILD_FILE="$(find "$GITHUB_WORKSPACE/source" -type f \( -name build.gradle -o -name build.gradle.kts \) -print -quit)"
-            if [ -z "$BUILD_FILE" ]; then
-              echo "::error::No Gradle project files were found in the supplied VENEX archive."
-              exit 1
-            fi
-            ROOT="$(dirname "$BUILD_FILE")"
-          fi
-          echo "Gradle project root: $ROOT"
-          cd "$ROOT"
-          if [ -f ./gradlew ]; then
-            chmod +x ./gradlew
-            ./gradlew --no-daemon assembleDebug
-          else
-            gradle --no-daemon assembleDebug
-          fi
+          cd "$GITHUB_WORKSPACE/source"
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:assembleDebug
 
       - name: Publish generated APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: VENEX-V0.1.12-debug-apk
-          path: source/**/build/outputs/apk/**/*.apk
+          path: source/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 14
