@@ -15,13 +15,13 @@ jobs:
   build:
     name: Build original VENEX project
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout VENEX repository
         uses: actions/checkout@v4
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -43,6 +43,13 @@ jobs:
           unzip -q VENEX_V0.1.12.zip -d source
           echo "Extracted project files:"
           find source -maxdepth 4 -type f | sort | head -250
+
+      - name: Fetch pinned native dependencies
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/source"
+          bash scripts/fetch-llama-cpp.sh
+          bash scripts/fetch-whisper-cpp.sh
 
       - name: Locate Gradle project and build APK
         run: |
