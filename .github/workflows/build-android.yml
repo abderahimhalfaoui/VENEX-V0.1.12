@@ -29,6 +29,11 @@ jobs:
       - name: Install Android SDK tools
         uses: android-actions/setup-android@v3
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
       - name: Extract the existing VENEX project
         run: |
           test -f VENEX_V0.1.12.zip
@@ -51,9 +56,6 @@ jobs:
             chmod +x ./gradlew
             ./gradlew --no-daemon assembleDebug
           else
-            echo "No Gradle wrapper found; using a compatible installed Gradle distribution."
-            echo "GRADLE_VERSION=8.9" >> "$GITHUB_ENV"
-            gradle --version
             gradle --no-daemon assembleDebug
           fi
 
