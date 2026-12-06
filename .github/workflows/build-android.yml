@@ -51,22 +51,31 @@ jobs:
           bash scripts/fetch-llama-cpp.sh
           bash scripts/fetch-whisper-cpp.sh
 
+      - name: Inspect Kotlin compiler error locations
+        run: |
+          set -euo pipefail
+          echo "===== ChatScreen.kt imports and failing regions ====="
+          nl -ba source/app/src/main/kotlin/com/venex/app/ui/ChatScreen.kt | sed -n '1,115p;225,260p'
+          echo "===== MainActivity.kt ====="
+          nl -ba source/app/src/main/kotlin/com/venex/app/ui/MainActivity.kt | sed -n '1,100p'
+
       - name: Locate Gradle project and build APK
         run: |
           set -euo pipefail
-          ROOT="$(find "$GITHUB_WORKSPACE/source" -type f \( -name settings.gradle -o -name settings.gradle.kts -o -name build.gradle -o -name build.gradle.kts \) -printf '%h\n' | sort | head -1)"
+          ROOT="$(
+            find "$GITHUB_WORKSPACE/source" -type f \(
+              -name settings.gradle -o -name settings.gradle.kts -o
+              -name build.gradle -o -name build.gradle.kts
+            \) -printf '%h\n' | sort | head -1
+          )"
           if [ -z "$ROOT" ]; then
             echo "::error::No Gradle project files were found in the supplied VENEX archive."
             exit 1
           fi
           echo "Gradle project root: $ROOT"
           cd "$ROOT"
-          if [ -f ./gradlew ]; then
-            chmod +x ./gradlew
-            ./gradlew --no-daemon assembleDebug
-          else
-            gradle --no-daemon assembleDebug
-          fi
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
 
       - name: Publish generated APK
         if: success()
