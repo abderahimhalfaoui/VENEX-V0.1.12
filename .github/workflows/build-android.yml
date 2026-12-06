@@ -38,6 +38,7 @@ jobs:
 
       - name: Extract the existing VENEX project
         run: |
+          set -euo pipefail
           test -f VENEX_V0.1.12.zip
           mkdir -p source
           unzip -q VENEX_V0.1.12.zip -d source
@@ -62,20 +63,25 @@ jobs:
       - name: Locate Gradle project and build APK
         run: |
           set -euo pipefail
-          ROOT="$(
-            find "$GITHUB_WORKSPACE/source" -type f \(
-              -name settings.gradle -o -name settings.gradle.kts -o
-              -name build.gradle -o -name build.gradle.kts
-            \) -printf '%h\n' | sort | head -1
-          )"
-          if [ -z "$ROOT" ]; then
-            echo "::error::No Gradle project files were found in the supplied VENEX archive."
-            exit 1
+          SETTINGS_FILE="$(find "$GITHUB_WORKSPACE/source" -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
+          if [ -n "$SETTINGS_FILE" ]; then
+            ROOT="$(dirname "$SETTINGS_FILE")"
+          else
+            BUILD_FILE="$(find "$GITHUB_WORKSPACE/source" -type f \( -name build.gradle -o -name build.gradle.kts \) -print -quit)"
+            if [ -z "$BUILD_FILE" ]; then
+              echo "::error::No Gradle project files were found in the supplied VENEX archive."
+              exit 1
+            fi
+            ROOT="$(dirname "$BUILD_FILE")"
           fi
           echo "Gradle project root: $ROOT"
           cd "$ROOT"
-          chmod +x ./gradlew
-          ./gradlew --no-daemon assembleDebug
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew --no-daemon assembleDebug
+          else
+            gradle --no-daemon assembleDebug
+          fi
 
       - name: Publish generated APK
         if: success()
